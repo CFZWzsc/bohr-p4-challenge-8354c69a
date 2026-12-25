@@ -1,0 +1,35 @@
+{
+  "case_id": "demo-battery-cycle-anomaly-01",
+  "title": "Illustrative NMC811 Coin-Cell Cycling & SOH Estimator Paired Anomaly Study",
+  "input_files": [
+    {"path": "task.md", "role": "task_brief"},
+    {"path": "cell_capacity_cycles.csv", "role": "experimental_trajectories"},
+    {"path": "soh_estimator_cv_splits.csv", "role": "paired_estimator_cv"},
+    {"path": "cycler_lab_notes.md", "role": "instrument_log_and_notes"}
+  ],
+  "thresholds": {
+    "outlier_z": 3.5
+  },
+  "output_contract": {
+    "case_id": "string",
+    "status": "string",
+    "summary": "string",
+    "trend_analysis": {
+      "overall_direction": "string",
+      "baseline_method": "string"
+    },
+    "anomalies": "list",
+    "cause_hypotheses": "list",
+    "verification_steps": "list",
+    "followup_experiments": "list",
+    "evidence": "list",
+    "interpretation_report": {
+      "type": "path",
+      "value": "experiment-interpretation-report.md"
+    },
+    "signal_catalog": {
+      "type": "path",
+      "value": "signal-metrics-catalog.csv"
+    }
+  }
+}

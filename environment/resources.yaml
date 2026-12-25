@@ -1,0 +1,42 @@
+skill_manifest:
+  id: signal-anomaly-forge
+  version: 1.0.0
+  license: ISC
+  entrypoint: SKILL.md
+  cli_driver: bin/anomaly_forge_cli.py
+  safe_wrapper: scripts/run_skill_safe.py
+
+execution_environment:
+  python_min: "3.10"
+  network_required: false
+  bytecode_suppressed: true
+  optional_packages:
+    - name: numpy
+      purpose: "Accelerated MATLAB array inspection when available"
+      fallback: "Pure-Python numeric iteration"
+    - name: scipy
+      purpose: "MATLAB .mat v5 loading and exact paired t / Wilcoxon p-values"
+      fallback: "MAT v5 header inspection + stdlib Student-t CI and sign-rank approximation"
+    - name: openpyxl
+      purpose: "Multi-sheet Excel (.xlsx/.xlsm) workbook decoding"
+      fallback: "Pure-Python zipfile + xml.etree.ElementTree sheet reader"
+    - name: PyMuPDF
+      purpose: "Primary PDF manuscript text extraction"
+      fallback: "pypdf reader or explicit unavailable-parser uncertainty note"
+    - name: pypdf
+      purpose: "Secondary PDF text extractor"
+      fallback: "Explicit unavailable-parser uncertainty note"
+
+progressive_disclosure_docs:
+  - references/anomaly_diagnostic_playbook.md
+  - references/multimodal_provenance_protocol.md
+  - references/contract_and_epistemic_boundaries.md
+
+runtime_directories:
+  input: /input
+  scratch: /app/work
+  deliverables: /app/output
+
+output_budget:
+  result_json_max_bytes: 22528
+  digest_brief_max_bytes: 6200

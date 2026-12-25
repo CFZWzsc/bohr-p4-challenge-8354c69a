@@ -1,94 +1,120 @@
 ---
-name: experiment-result-anomaly-interpreter
-description: Use when an experimental-design case supplies measured readings, curves or instrument logs and asks for the trend, which points are anomalous, probable causes, and what to re-check or run next; run scripts/run_skill.py for a deterministic, row-traceable interpretation with explicit thresholds.
+name: signal-anomaly-forge
+description: Clean-room multimodal experimental result interpretation and anomaly investigation skill. Decodes CSV/TSV, JSON, multi-sheet XLSX, MATLAB .mat/.m archives, and manuscript PDFs with ImportError-safe fallbacks, computes robust MAD/IQR outlier archetypes, with/without-outlier CV sensitivity, and paired multi-split statistics, and delivers a five-section report plus a <=22 KB contract-bound result.json verified by a non-destructive audit gate.
 ---
 
-# 实验结果解释与异常分析
+# SignalAnomalyForge — Multimodal Experimental Interpretation & Anomaly Forensics
 
-## 用途与适用条件
+## 1. Trigger & Non-Trigger Boundaries
 
-把一份实验读数解释成五段可检查结论：结果趋势、异常点、可能原因、复核步骤、后续实验建议。适用于 `experimental-result interpretation` 类案例：读数表、曲线点、批次/通道/孔位/时间点与设备日志。
+**Invoke this skill when** an experimental evaluation task provides measured readings, raw curve populations, MATLAB `.mat`/`.m` bundles, multi-sheet `.xlsx` assay workbooks, paired cross-validation estimator tables, instrument logs, or primary manuscript PDFs, and asks for:
+1. Quantitative trend analysis (direction, peaks, inflections, plateaus, OLS linearity, leave-one-out `R²`, and with/without-outlier cohort sensitivity);
+2. Exact anomaly localization across files, sheets, curves, rows, batches, channels, or splits with explicit statistical or domain thresholds;
+3. Evidence-ranked alternative cause hypotheses listing supporting evidence, excluding/falsifying evidence, and correlation-vs-causation guards;
+4. Second-person executable verification actions and targeted next-round experimental recommendations.
 
-不适用：替换原始数据、补造未测重复、把相关性写成因果、替代统计假设检验软件；不做论文写作或文献综述。
+**Do NOT invoke this skill to**:
+- Fabricate unperformed wet-lab re-tests, synthetic replicate measurements, or unproven single-cause conclusions;
+- Silently convert or overwrite conflicting physical units across mismatched sheets (e.g., `mg/mL` vs. `ug/mL`, `mAh/g` vs. `mAh`);
+- Mutate raw experimental inputs or replace unrelated slide-deck, figure-vectorization, or literature-survey tasks.
 
-## 输入
+## 2. Progressive Disclosure References (Load On Demand Only)
 
-- `/input/case.json`（可用 `--case`）：`case_id`、`output_contract`；常见可选键 `readings`/`measurements`/`data`/`observations`/`rows`、`columns`、`groups`、`thresholds`、`instrument`、`controls`、`metadata`。
-- 读数支持“字典行列表”和“首行表头的二维数组”两种形态。
-- 无内联读数时自动读取案例目录内 `.csv/.tsv/.txt` 表格（首个含数值列者；首行非数值行作表头）。
-- `/input/task.md`（可选）：补充指标口径与判读阈值。
-- 输出默认 `/app/output/result.json`。
+Read these focused guides under `/skills/weekly-skill/references/` only if a case presents edge-case ambiguities:
+- `references/anomaly_diagnostic_playbook.md`: Geometric outlier archetypes, MAD/IQR fallback when `MAD == 0`, with/without CV sensitivity, and CV split non-independence rules.
+- `references/multimodal_provenance_protocol.md`: Decoding policies for 197+ curve `.mat` archives, 12-sheet `.xlsx` workbooks with sparse legend sheets, headerless trace folders, and PDF manuscripts.
+- `references/contract_and_epistemic_boundaries.md`: Dynamic `output_contract` fulfillment, `<= 22 KB` (`22,528 B`) budget discipline, six-element traceability, and verbatim quote / anti-fabrication checks.
 
-## 处理流程（对应评分维度）
+## 3. Fixed 4-Step Execution Workflow (STRICT: Zero `python3 -c` / Zero Helper Scripts)
 
-1. **表结构识别（任务完成度）**：自动区分数值列与分类列；时间列优先取 `time`/`cycle`/`hour`/`index` 等名称，否则取单调数值列；响应列优先取 `value`/`signal`/`response`/`yield`/`absorbance` 等名称。记录识别依据与行数。
-2. **趋势（正确性）**：对每个序列做最小二乘斜率、首末相对变化、R²，并检测平台期（末 3 点极差 ≤ 末值 2%）；趋势方向与幅度必须能回指到具体行号。
-3. **异常点（正确性）**：序列内用中位数与 MAD 计算稳健 z，阈值默认 |z| ≥ 3.5；MAD 为 0 时退回 IQR×1.5。输出异常行的行号、原值、z 值、所属批次/通道/重复；超量程或饱和单独标记。
-4. **可能原因（正确性）**：按证据强度排序候选，逐条给支持证据与排除证据：
-   - 批次效应：异常是否集中在单一批次；
-   - 通道/孔位效应：是否集中在单一通道；
-   - 时间漂移：异常点的时间分布是否偏离整体；
-   - 饱和/超量程：是否贴近量程上限；
-   - 样本或操作问题：无批次/通道信息时只能列为待查，不强行归因。
-5. **复核步骤（可核验性）**：把结论拆成第二个人可执行的动作，包含回查的具体字段、行号、批次日志与对照文件。
-6. **后续实验（完整性）**：依据证据缺口给补对照、加重复、加密采样点、缩窄参数范围等具体改动，并说明预期能区分哪两种原因。
-7. **数据质量与边界（可靠体验）**：报告缺失、单位不一致、重复数不足、对照缺失、读数饱和；未解释部分单列，不用笼统话术掩盖。
+Follow these four steps in strict sequence and finish in 4–6 turns total. **FORBIDDEN actions**:
+- Do **NOT** write scratch Python scripts (`peek.py`, `verify.py`, `probe.py`) or run `python3 -c` snippets;
+- Do **NOT** append shell pipes (`| tail`, `| head`, `&& cat`) to commands (run the exact bare CLI commands below);
+- Do **NOT** read `/skills/weekly-skill/signal_anomaly_forge/` source code, raw `/input/*.csv`, or `/app/output/*.csv` after `ingest` — every cohort baseline, flagged trajectory profile, paired statistic, anomaly coordinate, and verbatim quote is already precomputed inside `/app/work/forge_digest.md`.
 
-## 输出契约
-
-| 字段 | 含义 |
-|-|-|
-| `case_id` | 与输入一致 |
-| `output_contract` 各字段 | 命中则填真实值，否则 `null` + `contract_notes` |
-| `status` | `success` / `partial` / `insufficient_input` / `failed` |
-| `result` | `dataset`、`trend`、`anomalies`、`causes`、`review_steps`、`next_experiments`、`data_quality` |
-| `evidence` | 输入哈希、列映射、阈值、行号索引 |
-| `uncertainty` | 缺失对照、重复不足、单位不明、无法归因项 |
-| `errors` / `stats` | 真实错误与行数/序列数/异常数 |
-
-## 异常处理表
-
-| 情况 | 处置 | 状态 |
-|-|-|-|
-| `case.json` 缺失/非法 | 空骨架 + `case_load_failed` | `failed` |
-| 无读数 | 不生成趋势，列出缺失项 | `insufficient_input` |
-| 无响应列或全部非数值 | 只做表结构报告 | `insufficient_input` |
-| 单点序列 | 不计算斜率，标 `insufficient_points` | `partial` |
-| 无批次/通道列 | 原因只列“待查”，不定位对象 | `partial` |
-| 单元不明或混用 | 标 `unit_mismatch`，不自动换算 | `partial` |
-| 读数达到量程上限 | 标 `saturation`，建议稀释复测 | `partial` |
-| 重复数 < 2 | 不把单次读数当重复均值 | `partial` |
-
-## 限制
-
-- 只用标准库；不做多重检验、动力学拟合或因果推断。阈值默认，案例 `thresholds` 优先。
-- 不补造重复/对照/原因，无法归因时写“信息不足”；不改原始数据，只引用行号。
-
-## 最小调用示例
-
+### Step 1 — Ingest Multimodal Data & Pre-Render Catalogs (`ingest`)
 ```bash
-python /skills/weekly-skill/scripts/run_skill.py --case /input/case.json --out /app/output/result.json --work /app/work
+python3 /skills/weekly-skill/bin/anomaly_forge_cli.py ingest --input /input --work /app/work --output /app/output
 ```
+- Decodes **CSV, TSV, JSON, XLSX/XLSM, MAT, `.m`, PDF, MD, LOG, and TXT** silently (all optional libraries — `numpy`, `scipy`, `openpyxl`, `fitz`, `pypdf`, `h5py` — are strictly guarded by `try ... except ImportError:` with pure-Python fallbacks including ZIP+XML `.xlsx` and MAT v5 binary header readers).
+- Segregates auxiliary evaluation/judge files from measured readings and separates **primary numeric tables** from **sparse metadata/legend tabs** so legend tabs never trigger a false `"partial"` status downgrade.
+- Computes per-curve metrics (peak, initial/OLS slope, `R²`, trapezoidal AUC, terminal plateau, flat-top ceiling saturation, local neighbor spike score), cohort with/without-outlier CV collapse, calibration leave-one-out `R²`, paired multi-split tests (Student-t, Wilcoxon, 95% CI, Cohen's `d_z`), and cross-source unit/ceiling ambiguities.
+- Pre-renders `/app/output/signal-metrics-catalog.csv`, `/app/output/anomaly-localization-log.csv`, and `/app/output/multimodal-provenance-index.json`, plus `/app/work/forge_digest.md` (`<= 6.2 KB`) and `/app/work/manuscript_extract.md` (when PDFs/docs/scripts exist).
 
-示意输入/输出仅演示接口，非官方结果。
+### Step 2 — Parallel Read of Contract & Precomputed Digest
+In one turn, call `read_file` in parallel on:
+- `/input/case.json` (exact `case_id` and complete `output_contract` schema);
+- `/app/work/forge_digest.md` (all precomputed population statistics, sheet roles, paired split results, localized anomaly coordinates, ambiguities, and copy-ready verbatim quotes).
+- If a primary `.pdf` manuscript or `.m` preprocessing script is present and further verification is required, call `read_file` directly on `/app/work/manuscript_extract.md`.
 
+### Step 3 — Author Full Interpretation Report & Contract-Bound `result.json` (Once Each)
+Match the primary language of `/input/task.md` (Chinese if `task.md` is Chinese; English if English). If `output_contract` declares a custom `.md` filename, write that exact path; otherwise write `/app/output/experiment-interpretation-report.md`.
 
-## Quickstart
+1. **Markdown Interpretation Report (`/app/output/experiment-interpretation-report.md`)** — write ONCE with full analytical depth:
+   - **Pillar 1 — Result Trends & Baseline Sensitivity**: Overall trajectory direction, peaks/inflections/plateaus, fitting method, calibration OLS `R²` (plus leave-one-out `R²` when applicable), cohort mean/CV shift with vs. without outliers, and paired split deltas with explicit overlapping-training-set non-independence notes.
+   - **Pillar 2 — Localized Anomalies & Explicit Thresholds**: Pinpoint exact `source`, `sheet`, `series`/`row`/`split` coordinates, batch/channel context, observed vs. baseline median, explicit `|mod_z| > 3.5` / Tukey IQR / domain thresholds, and geometric archetype.
+   - **Pillar 3 — Ranked Alternative Cause Hypotheses**: Order competing explanations by evidence strength; state supporting evidence, excluding/falsifying evidence, a correlation-does-not-prove-causation guard, and the discriminating check for each hypothesis.
+   - **Pillar 4 — Executable Verification Steps**: Concrete second-person checks pointing to exact files, fields, gain/calibration logs, batch sheets, and recalculation checks.
+   - **Pillar 5 — Follow-up Recommendations & Six-Element Traceability**: Targeted next-round controls, replicates, sampling density, or range changes mapped to the six experimental-design elements: (a) hypotheses & variables, (b) controls, (c) equipment & material batches, (d) time/cost constraints, (e) parameter ranges, and (f) risks & expert confirmation items.
 
-在包根目录执行：
+2. **Structured Result (`/app/output/result.json`, strict `<= 22 KB` / `22,528 B` budget)** — write ONCE cleanly:
+   - Mirror `/input/case.json -> case_id` verbatim and set `"status": "success"` whenever primary numeric inputs decoded cleanly.
+   - Fulfill **100% of root and nested `output_contract` keys** with rich verified findings — zero `{}` / `[]` / `""` / `"TODO"` / `"pending"` stubs, and ensure every `type: "path"` file exists non-emptily in `/app/output/`.
+   - Include structured coverage of all five pillars, verbatim `evidence` (`source`, `location`, exact `quote` — mandatory when a primary `.pdf` manuscript is present), `sources`, `uncertainties` (retaining every source unit/method/threshold ambiguity), and `change_records`.
+   - Keep `result.json` compact by referencing `signal-metrics-catalog.csv` and `anomaly-localization-log.csv` instead of embedding hundreds of raw trace arrays; never perform manual byte-trimming rewrite loops—Step 4 enforces `<= 22,528 B` automatically.
 
+### Step 4 — Non-Destructive Audit, Quote Snap & 22 KB Budget Gate (`audit --autofix`)
 ```bash
-python scripts/run_skill.py --case examples/demo-case/case.json --out ./demo-output/result.json
+python3 /skills/weekly-skill/bin/anomaly_forge_cli.py audit --input /input --work /app/work --output /app/output --autofix
 ```
+- Strictly non-destructive: validates `case_id`, all `output_contract` root/nested/path keys, five-pillar coverage, verbatim quotes (auto-snapping `>= 0.90` punctuation/whitespace drift), and negation-aware epistemic safety across both `result.json` and the markdown report.
+- Automatically applies lossless tiered compaction whenever `result.json > 22,528 B` (`22 KB`) while protecting every `output_contract` key.
+- Upon `"ok": true`, **stop invoking tools immediately** and output a concise final summary in the language of `task.md`. If `"ok": false`, fix ONLY `fail_reasons` once and re-run `audit --autofix`.
 
-- 演示案例：`examples/demo-case/case.json`（合成，3 批 × 6 点，含 1 个尖峰）。
-- 输出：`result.json` 含契约字段与 `dataset`/`anomalies`/`causes`/`review_steps`/`next_experiments`/`data_quality`，异常带行号；本案例实测 `success`。
-- 增益对照：`bench/run_bench.py` 在同一金标准下对比本技能与朴素全局阈值基线，结果见 `bench/bench_report.md`；复用说明见 `README.md` 与 `templates/`。
+## 4. Anomaly Archetype & Hypothesis Testing Matrix
 
-## 交付保证（单次运行）
+| Archetype | Quantitative Fingerprint | Candidate Mechanisms (Ranked) | Distinguishing Audit Check |
+|---|---|---|---|
+| `ceiling_saturation_clipping` | `>= 3` consecutive flat-top samples pinned at peak or hardware ceiling | ADC/load-cell/voltage clamp vs. true material yield plateau | Check full-scale limit & firmware cutoff logs |
+| `global_scaling_shift` | Peak and AUC shift by nearly identical multiplier (`peak_ratio ≈ auc_ratio`) | Active-mass/geometry entry error, gain multiplier, unit scale mismatch | Verify weighing/dimension table & channel gain |
+| `narrow_localized_spike` | High local neighbor Z (`>= 4.0`) with negligible AUC change (`<= 12%`) | Transient contact glitch, EMI burst, bubble/debris, single-cell typo | Inspect raw high-rate trace & adjacent channel logs |
+| `low_amplitude_dropout` | Depressed peak and AUC (`peak_ratio < 0.75`) | Premature fracture, loose contact, under-dosing | Audit fixture slip log, weld contact, or blank run |
+| `tabular_cell_outlier` | Row breaks column MAD/IQR or drops OLS `R²` (`R²_all << R²_LOO`) | Pipetting error, lot mismatch, unit column transposition | Re-integrate raw chromatogram/signal & batch log |
+| `paired_split_divergence` | Split delta outside IQR / `|mod_z| > 3.0` across overlapping CV folds | Partition stratum skew or seed variance (never pseudo-replicates) | Audit per-fold class balance & nested resampling |
 
-一次 `python scripts/run_skill.py` 即产出完整交付物：`result.json`（`output_contract` 全键 + 实质内容）、`report.md`（人类可读报告）、`validation.json`（自检项与证据）、`provenance.json`（输入哈希与可复现声明）。不存在第二阶段：输入无法支持的项目写入 `uncertainty` 并说明原因，不写占位符、不留 `pending`。
+## 5. Multi-Format & Graceful Degradation Contract
 
-- 输入缺失、JSON 损坏、字段异常时仍写出结构化 `result.json` 并以 0 退出。
-- 不联网、不伪造实验数据、不声称平台评分或官方案例结果。
-- 同一输入重复运行字节一致；`validation.json` 的 `all_passed` 应为 `true`。
+| Input State | Handling Policy | Status | Exit Code |
+|---|---|---|---|
+| `.mat` 2D/cell curves + `.m` script | Decodes curves via `scipy`/`h5py` or MAT v5 header fallback; retains unit-omission note | `success` | `0` |
+| Multi-sheet `.xlsx` with sparse legend tabs | Classifies numeric vs. `metadata_or_legend`; flags unit conflicts without downgrading status | `success` | `0` |
+| 5-split / 2-estimator paired benchmark | Reports paired Student-t, Wilcoxon, 95% CI, Cohen's `d_z`, and non-independence warning | `success` | `0` |
+| Primary manuscript `.pdf` + raw data | Writes page-indexed text to `/app/work/manuscript_extract.md`; enforces verbatim quotes | `success` | `0` |
+| Missing directory or empty `{}` `case.json` | Writes honest degraded `result.json`, report stub, and audit JSON; fabricates zero numbers | `missing_input` / `empty_input` | `0` |
+
+## 6. Six-Element Traceability & Contract Pre-Flight Checklist
+
+Before invoking Step 4 (`audit --autofix`), verify that every conclusion in your report and `result.json` satisfies:
+- **Hypotheses & Variables**: Explicitly state independent/dependent variables, baseline window, and fitting formulas (`OLS`, `MAD`, `IQR`, `Student-t`, `Wilcoxon`).
+- **Controls & Replicates**: Distinguish control blanks and genuine biological/physical replicates from single runs (`n < 2`) or overlapping CV partitions.
+- **Equipment & Material Batches**: Bind anomalies to exact batch, lot, channel, rack, or fixture identifiers whenever present in input tables or logs.
+- **Time, Cost & Parameter Ranges**: Note sampling intervals, sweep ranges, and declared hardware ceilings (`load_cell_max`, `adc_cap`, voltage cutoff) without guessing omitted parameters.
+- **Risks & Expert Confirmations**: Separate verified data anomalies from recommendations that require domain-expert sign-off or safety/calibration confirmation.
+- **Contract Integrity**: Exact `case_id`, `"status": "success"` on clean numeric inputs, 100% of dynamic `output_contract` root/nested/path keys populated non-emptily, verified verbatim quotes, and `result.json <= 22,528 B` (`22 KB`).
+
+## 7. Hard Epistemic Guardrails & Offline Verification
+
+- **No fabricated wet-lab evidence**: Never report unexecuted re-runs, invented replicates, or confirmatory physical tests as completed facts; frame all future runs strictly as recommendations (`recommended`, `proposed`, `pending`).
+- **No silent unit coercion**: Retain cross-sheet unit conflicts, unembedded `.mat` units, replicate deficits (`n < 2`), and threshold ambiguities verbatim under `uncertainties`.
+- **No unproven single-cause certainty**: Always provide ranked competing hypotheses with both supporting and excluding evidence and state clearly that correlation does not prove causation.
+
+### Quickstart & Offline Self-Checks (Illustrative Only)
+- **Self-test (9 multimodal & adversarial cases)**:
+  ```bash
+  python3 -B /skills/weekly-skill/bin/anomaly_forge_cli.py --selftest
+  ```
+- **Three-state safe wrapper (`normal` / `missing` / `empty`)**:
+  ```bash
+  python3 -B /skills/weekly-skill/scripts/run_skill_safe.py --case /skills/weekly-skill/samples/battery_cycle_anomaly_demo/case.json --output /app/output/result.json
+  ```
+- **Sample fixture**: `samples/battery_cycle_anomaly_demo/` (synthetic NMC811 coin-cell cycling + 5-fold SOH CV study; illustrative interface fixture only, never representing formal benchmark data).
