@@ -1,50 +1,53 @@
-runtime_environment:
-  python_min_version: "3.9"
-  network_required: false
-  bytecode_suppression: "PYTHONDONTWRITEBYTECODE=1"
-  required_stdlib_modules:
-    - argparse
-    - collections
-    - csv
-    - hashlib
-    - io
-    - itertools
-    - json
-    - math
-    - os
-    - pathlib
-    - re
-    - shutil
-    - statistics
-    - struct
-    - subprocess
-    - sys
-    - tempfile
-    - xml.etree.ElementTree
-    - zipfile
-    - zlib
-  optional_guarded_packages:
-    - name: numpy
-      purpose: "高速数值数组切片与 MAT 数据转换"
-      fallback: "纯 Python 列表与 math 模块"
-    - name: scipy
-      purpose: "scipy.io.loadmat 解析 MATLAB v4/v5/v7 文件"
-      fallback: "内置 MAT Level-5 二进制元数据与变量扫描器"
-    - name: h5py
-      purpose: "解析 MATLAB v7.3 HDF5 格式文件"
-      fallback: "登记格式类型与无法解析提示，不崩溃"
-    - name: openpyxl
-      purpose: "双模式读取多工作表 XLSX 缓存值与公式文本"
-      fallback: "内置 zipfile + ElementTree 解析 sharedStrings、值与公式标签"
-    - name: fitz
-      purpose: "PyMuPDF 分页提取原论文 PDF 文本"
-      fallback: "依次回退至 pypdf -> pdftotext -> 纯 Python Flate/ToUnicode 流解析"
-    - name: pypdf
-      purpose: "轻量级 PDF 分页文本解析"
-      fallback: "回退至 pdftotext 或纯 Python 流解析"
-  reusable_assets:
-    - "references/modality_protocols.md"
-    - "references/statistical_rubric.md"
-    - "references/audit_checklist.md"
-    - "references/thresholds.json"
-    - "samples/cantilever_flex_demo/"
+schema_version: "2.0"
+
+skill:
+  name: exp-anomaly-sampl-auditor
+  version: "1.0.0"
+  domain: experimental-result-interpretation
+  entrypoint: SKILL.md
+  cli_driver: scripts/run_skill.py
+
+execution_environment:
+  python_min_version: "3.10"
+  network_access: disabled
+  optional_packages:
+    - numpy
+    - scipy
+    - h5py
+    - openpyxl
+    - PyMuPDF
+    - pypdf
+    - pdfplumber
+    - pandas
+  stdlib_capabilities:
+    - pure_python_mat_v5_decoder
+    - zip_xml_xlsx_sheet_classifier
+    - wide_long_headerless_csv_tsv_parser
+    - pure_python_exact_t_f_wilcoxon_mannwhitney_fdr
+    - lossless_json_budget_compactor
+
+workspace_paths:
+  input_root: /input
+  case_manifest: /input/case.json
+  scratch_root: /app/work
+  brief_markdown: /app/work/signal_audit_brief.md
+  papers_markdown: /app/work/source_papers_text.md
+  output_root: /app/output
+  result_manifest: /app/output/result.json
+
+modules:
+  - scripts/run_skill.py
+  - scripts/exp_signal_audit/__init__.py
+  - scripts/exp_signal_audit/corpus_decoders.py
+  - scripts/exp_signal_audit/sampl_stats_engine.py
+  - scripts/exp_signal_audit/evidence_contract_gate.py
+  - scripts/exp_signal_audit/selftest_suite.py
+
+example_bundle:
+  directory: examples/catalyst_kinetics_demo
+  files:
+    - examples/catalyst_kinetics_demo/case.json
+    - examples/catalyst_kinetics_demo/task.md
+    - examples/catalyst_kinetics_demo/kinetic_traces.csv
+    - examples/catalyst_kinetics_demo/paired_cv_splits.csv
+    - examples/catalyst_kinetics_demo/lab_notes.md

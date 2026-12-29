@@ -1,0 +1,33 @@
+{
+  "case_id": "demo-catalyst-kinetics-sampl-2026",
+  "title": "Photocatalytic Degradation Kinetics & 5-Split Rate Estimator Anomaly Audit",
+  "domain": "chemical-kinetics-experiment",
+  "input_files": [
+    {"path": "task.md", "role": "protocol_brief"},
+    {"path": "kinetic_traces.csv", "role": "reactor_time_series"},
+    {"path": "paired_cv_splits.csv", "role": "cross_validation_benchmark"},
+    {"path": "lab_notes.md", "role": "instrument_and_batch_log"}
+  ],
+  "output_contract": {
+    "case_id": "string",
+    "status": "string",
+    "executive_summary": "string",
+    "trend_findings": {
+      "direction": "string",
+      "baseline_and_interval": "string",
+      "plateau_and_inflection": "string"
+    },
+    "localized_anomalies": "list",
+    "ranked_causes": "list",
+    "verification_checklist": "list",
+    "followup_experiment_plan": "list",
+    "sampl_statistics": "list",
+    "epistemic_boundaries": {
+      "ambiguities_retained": "list",
+      "not_reported_items": "list",
+      "not_done_items": "list"
+    },
+    "evidence": "list",
+    "audit_report_path": {"type": "path", "value": "experimental-audit-report.md"}
+  }
+}

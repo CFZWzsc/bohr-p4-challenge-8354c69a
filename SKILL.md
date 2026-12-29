@@ -1,65 +1,62 @@
 ---
-name: experimental-anomaly-attribution-lens
-description: 当科研任务提供实验读数表、多工作表工作簿、弯曲或时序原始轨迹（含 MATLAB 文件）、多折交叉验证配对实验结果、设备日志或附带原论文 PDF，并要求给出可复核的结果趋势、异常对象定位、因果候选排序、可执行复核清单与后续实验方案时触发；禁止虚构未测数据或把相关性写成因果。
+name: exp-anomaly-sampl-auditor
+description: 实验数据趋势判读、稳健异常定位与SAMPL统计五元组核验工具，支持MATLAB矩阵、多工作表Excel、折分对比表格及原论文PDF离线解析，产出可追溯五段式分析报告与契约合规的紧凑result.json。
 ---
 
-# 实验结果判读与异常归因工作流
+# 实验信号审计与 SAMPL 异常归因操作手册
 
-本技能采用「确定性多模态解析计算 -> 科学归因综写 -> 非阻断契约守卫」标准五轮工作流，使每条结论回溯至具体文件、工作表/变量名、1-based 行号与显式阈值。
+## 一、路径契约与状态判定表
 
-## 标准五步执行清单（严格按序完成，禁止遍历 `/skills/weekly-skill` 或阅读脚本源码）
+| 关键路径 / 字段 | 职责与硬性边界 |
+| :--- | :--- |
+| `/input/case.json` | 案例标识 `case_id`、材料清单与 `output_contract` 唯一权威源 |
+| `/app/work/signal_audit_brief.md` | 预计算曲线特征、异常坐标、SAMPL 统计表与原文摘录简报 |
+| `/app/work/source_papers_text.md` | PDF 原论文按页清洗后的完整文本，供按需核对引文与方法细节 |
+| `/app/output/result.json` | 覆盖 `output_contract` 全部根键与子键，无损压紧 `<= 21,500 B` |
+| `/app/output/<report>.md` | 详尽五段式中文判读报告（若契约指定文件名则以契约为准） |
 
-### 第 1 步：运行确定性解析与统计（首轮唯一动作，绝不预写 `result.json`）
+**诚实状态规则**：
+- `success`：主实验数值材料已成功解码并完成五段判读；**多表工作簿中的目录页、说明页、稀疏元数据表绝不构成降级理由，禁止据此误标 `partial`**。
+- `partial`：仅当核心观测文件损坏、缺失关键对照组或存在无法绕过的主数据缺口时使用，且必须写明阻塞范围。
+- `missing_input` / `empty_input`：输入路径不存在或 `case.json` 为空 `{}` 时平稳落盘并退出 `0`。
+- **三态信息分离**：对缺失项严格区分 `reported`（含文件、位置与逐字引文）、`not_reported`（原始资料未披露，数值留空并登记）与 `not_done`（实验本身未开展），绝不凭标签补造未测数值、虚构平行重复或编造湿实验复测结果。
 
+## 二、两步闭环执行流程
+
+### 第一步：离线画像与特征预计算（`profile`）
 ```bash
-python3 /skills/weekly-skill/cli/lab_lens.py inspect --input /input --work /app/work --out /app/output
+python3 /skills/weekly-skill/scripts/run_skill.py profile --input /input --work /app/work --output /app/output
 ```
+执行说明：
+1. 脚本静默解析 `/input` 下的 `.mat`（MATLAB v5/v7.3）、多页 `.xlsx`（自动区分主数值表与稀疏说明页）、宽表/长表/无表头 `.csv/.tsv` 及 `.pdf` 论文；stdout 仅返回紧凑 JSON 摘要（`<= 2 KB`）。
+2. 自动产出辅助明细表（`signal_curve_metrics.csv` 明确区分首段割线 `first_step_slope` 与前窗拟合 `ols_initial_slope`、`localized_anomalies.csv` 按实体归并去重、`sampl_statistics_summary.json`，并自动镜像契约声明的 CSV 文件名）以及 `/app/work/signal_audit_brief.md` 与 `/app/work/source_papers_text.md`。
+3. 随后并行读取 `/input/case.json` 与 `/app/work/signal_audit_brief.md`（若涉及论文细节再读 `/app/work/source_papers_text.md`），切勿自行编写临时脚本重复解析原始文件。
 
-该命令自动解码 `/input` 全部文件（`.mat` / 全工作表 `.xlsx` / `.pdf` / `.csv` / `.tsv` / `.json` / 日志）并完成稳健统计，仅写入 `/app/work/analysis_brief.md`、`/app/work/extracted_docs/*.md` 与轨迹明细表，绝不提前写入空 `/app/output/result.json`。
-
-### 第 2 步：读取分析简报（禁止写 `python3 -c` 或探查脚本）
-
-- 调用 `read_file` 读取 `/app/work/analysis_brief.md`（已包含全部精确统计量、异常定位、配对检验与逐字 `output_contract`）。
-- 若输入含原论文 PDF，再按简报页码索引调用 `read_file` 查阅 `/app/work/extracted_docs/*.md` 相关段落。
-- 无需检查 `/skills/weekly-skill/` 目录或 `.py` 源代码；仅在遇到特殊口径疑难时按需查阅：
-  - 三类多模态判读细则：[references/modality_protocols.md](references/modality_protocols.md)
-  - 稳健统计与因果证据排序：[references/statistical_rubric.md](references/statistical_rubric.md)
-  - 复核清单与自检模板：[references/audit_checklist.md](references/audit_checklist.md)
-  - 默认参数配置：[references/thresholds.json](references/thresholds.json)
-
-### 第 3 步：直接用 `write_file` 写出完整中文报告 `/app/output/report.md`
-
-若 `output_contract` 另有指定路径文件则一并写出。报告须完整覆盖：
-1. **结果趋势与配对统计**：拟合区间、斜率/$R^2$、平台期、去异常前后对照；轨迹队列形态特征与中位包络；交叉验证按折配对差值、95% CI、配对 $t$/Wilcoxon 检验（严禁把折次当时间序列）。
-2. **异常点、系统偏移与量程饱和**：绑定表名/工作表/1-based 行号/轨迹 ID、批次/通道、稳健 $z$ 与相邻值；阈值下确无异常时如实声明零异常。
-3. **因果候选排序**：按证据强度排序，逐条含支持证据、排除证据、可证伪核查与“相关≠因果”提示；单异常不得判为批次效应。
-4. **第二人可执行复核步骤**：具名文件、行号、核查字段、通过条件与阻断条件。
-5. **后续实验方案、依据风险与确认项**：变量/对照/重复/判据/可区分的两种原因/成本，保留单位/方法/阈值歧义，将安全/伦理/设备/专家确认项单列。
-
-### 第 4 步：直接用 `write_file` 写出 `/app/output/result.json`
-
-包含与输入一致的 `case_id`、`"status": "answered"`（主数据完成时**绝不**因辅助说明表、单位歧义或零异常写 `"partial"`）、`output_contract` 全部顶层键（零异常保留诚实空数组 `[]`），以及 `evidence`、`uncertainty`、`ambiguities`、`confirmations`、`unexplained`。
-
-### 第 5 步：执行非阻断契约补全与体积守卫后立即结束
-
+### 第二步：撰写交付物并执行非破坏性门禁审计（`verify`）
+依据简报数据一次性写完报告 Markdown 与 `/app/output/result.json`，再运行：
 ```bash
-python3 /skills/weekly-skill/cli/lab_lens.py finalize --input /input --work /app/work --out /app/output --autofix
+python3 /skills/weekly-skill/scripts/run_skill.py verify --input /input --work /app/work --output /app/output --autofix
 ```
+- 门禁**绝不覆盖**已撰写的分析结论，仅核查契约键完整度、五段内容覆盖、SAMPL 规范、原文引文接地及字节预算（超 `21,500 B` 时自动无损压缩，保留全部引文、坐标、判定与契约键）。
+- 返回 `"ok": true` 后立即收束并向用户呈报精炼结论；若存在 `fail_reasons`，仅针对报错条目一次性修订并复验。
 
-该命令兼容任意合法 JSON 子结构，自动核验全部 `output_contract` 键与路径文件、保留诚实空数组 `[]`、剥离宿主路径并将 `result.json` 无损控制在 `<= 22,528` 字节以内，始终以退出码 0 结束。看到 `"ok": true` 后直接汇总回复用户，不要再额外调用工具。
+## 三、五段实证内容与 M7 SAMPL 五元组要求
 
-## 异常输入退化与离线自检
+1. **结果趋势**：给出整体走向、极值/峰值点、拐点、平台期及偏离幅度，明确拟合区间、基线对照与单位换算边界。
+2. **异常点定位**：逐条绑定样本/曲线编号/批次/通道/孔位/折次与时间点，写明实测值、参考中位数或对照值、偏离幅度及判定准则（修正 Z 分数 `|M| > 3.5`、Tukey `1.5×IQR` 栅栏或量程饱和）；若实测确无异常，诚实保留空列表 `[]` 并交代阈值依据。
+3. **可能原因排序**：按证据充分度由高到低列出候选机理，每条须成对给出支持证据与排除证据，并显式警示“统计相关不等同于因果定论”。
+4. **可执行复核步骤**：拆解为第二位研究者可直接照做的核查清单（精确到文件名、工作表、列名、设备日志、批号复算或空白对照回检）。
+5. **后续实验建议**：直指当前证据缺口，说明需补充的阴/阳性对照、加密采样区间、参数梯度或扩大平行重复数，并标明需专家确认项与安全/成本约束。
 
-| 输入异常情形 | 处置动作 | `status` 取值 |
-|-|-|-|
-| `case.json` 缺失或损坏 | 输出结构化说明并记录错误，退出码 0 | `missing_input` |
-| `case.json` 为空 `{}` 且无数据 | 列出缺失输入项，不虚构数据 | `empty_input` |
-| 无可解析数值指标 | 输出清点报告与无法解析清单 | `insufficient_input` |
-| 含辅助说明表或零异常但主数据完整 | 正常完成主判读并保留诚实空数组 `[]` | `answered` |
+**SAMPL 统计五元组规范**：
+- ① 每组样本量 `n` 及适配分布的描述量（通过正态前提用 `Mean ± SD`，偏态用 `Median [IQR]`）；
+- ② 正态性检验（Shapiro-Wilk 或偏度/峰度回退）与方差齐性检验（Levene/Brown-Forsythe）决定参数检验（Welch/配对 t）或非参数检验（Mann-Whitney/Wilcoxon）；
+- ③ 精确检验统计量 + 精确自由度 `df` + **精确双侧 p 值**（禁止裸写 `NS`、`n.s.` 或 `p < 0.05`，仅低于 `0.001` 时写 `p < 0.001`）；
+- ④ 标准化效应量（Cohen's `d` / Hedges' `g` / `d_z`）附 95% 置信区间；
+- ⑤ 多重比较校正（Benjamini-Hochberg FDR 或 Holm-Bonferroni），并在文中如实保留原始单位、方法与阈值歧义。
 
-包内 `samples/cantilever_flex_demo/` 为完全合成的微悬臂梁弯曲轨迹与五折配对对照演示（非正式评测案例），离线验证命令：
+## 四、六类实验要素回溯与交付护栏
 
-```bash
-python3 /skills/weekly-skill/cli/lab_lens.py selftest
-python3 /skills/weekly-skill/scripts/run_skill_safe.py --case /skills/weekly-skill/samples/cantilever_flex_demo/case.json --output /app/output/result.json
-```
+- **要素全回指**：每条核心判读须显式挂钩原始假设与变量、对照组设置、设备与材料批次、时间与成本约束、有效参数量程及风险异常边界，不得脱离源文件凭空推断。
+- **引文与契约守恒**：`evidence` 中的 `quote` 须逐字取自原始数据表/单元格备注、实验记录或 `/app/work/source_papers_text.md`；`result.json` 须完整保留契约全部根键、嵌套键及顶层溯源键（`sources`、`uncertainties`、`change_records`），除实测确无异常的列表外严禁空 `{}`/`[]`，严禁编造湿实验复测值或将未经确认的建议写成既定事实。
+- **离线回退与字节安全**：缺失或空输入时脚本自动平稳产出诚实状态清单；`result.json` 由 `verify --autofix` 保障无损压缩至 `<= 21,500 B`（多表海量统计自动保留核心对比并指向 `sampl_statistics_summary.json`，全部引文、坐标、判定与契约键零丢失）。
