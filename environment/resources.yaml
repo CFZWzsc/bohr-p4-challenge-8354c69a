@@ -1,53 +1,77 @@
-schema_version: "2.0"
+manifest_version: "2.1"
 
 skill:
-  name: exp-anomaly-sampl-auditor
-  version: "1.0.0"
-  domain: experimental-result-interpretation
+  name: exp-anomaly-forensics-studio
+  version: "2.0.0"
+  domain: experimental-interpretation-and-anomaly-forensics
+  license: ISC
   entrypoint: SKILL.md
-  cli_driver: scripts/run_skill.py
+  cli_entrypoint: scripts/run_skill.py
 
-execution_environment:
-  python_min_version: "3.10"
-  network_access: disabled
-  optional_packages:
-    - numpy
-    - scipy
-    - h5py
-    - openpyxl
-    - PyMuPDF
-    - pypdf
-    - pdfplumber
-    - pandas
-  stdlib_capabilities:
-    - pure_python_mat_v5_decoder
-    - zip_xml_xlsx_sheet_classifier
-    - wide_long_headerless_csv_tsv_parser
-    - pure_python_exact_t_f_wilcoxon_mannwhitney_fdr
-    - lossless_json_budget_compactor
+runtime_profile:
+  python_min: "3.10"
+  network_access: offline_only
+  bytecode_generation: disabled
+  optional_libraries:
+    - name: numpy
+      role: "Fast numeric array ingestion for MATLAB matrices and struct/cell arrays"
+      fallback: "Pure-Python numeric iteration"
+    - name: scipy
+      role: "MATLAB .mat v5 decoding and exact statistical tests"
+      fallback: "Pure-Python MAT v5 binary parser + exact incomplete-beta t/F/Wilcoxon/Mann-Whitney engine"
+    - name: h5py
+      role: "MATLAB v7.3 HDF5 matrix ingestion"
+      fallback: "MAT v5 binary parser and graceful metadata notice"
+    - name: openpyxl
+      role: "Multi-sheet Excel (.xlsx/.xlsm) decoding"
+      fallback: "Pure-Python zipfile + ElementTree OpenXML sheet reader"
+    - name: PyMuPDF
+      role: "Primary PDF manuscript text extraction with stderr suppression"
+      fallback: "pdfplumber -> pypdf -> pure-Python PDF text stream extractor"
+    - name: pdfplumber
+      role: "Secondary PDF text extractor"
+      fallback: "pypdf -> pure-Python PDF text stream extractor"
+    - name: pypdf
+      role: "Tertiary PDF text extractor"
+      fallback: "Pure-Python PDF text stream extractor"
 
-workspace_paths:
-  input_root: /input
-  case_manifest: /input/case.json
-  scratch_root: /app/work
-  brief_markdown: /app/work/signal_audit_brief.md
-  papers_markdown: /app/work/source_papers_text.md
-  output_root: /app/output
-  result_manifest: /app/output/result.json
+workspace_contract:
+  input_dir: /input
+  case_file: /input/case.json
+  work_dir: /app/work
+  brief_file: /app/work/audit_brief.md
+  extracts_file: /app/work/source_extracts.md
+  output_dir: /app/output
+  result_json: /app/output/result.json
+  result_json_budget_bytes: 21500
+  brief_budget_bytes: 6400
 
-modules:
+companion_artifacts:
+  - curve_metrics_catalog.csv
+  - localized_anomalies_table.csv
+  - multimodal_stats_inventory.json
+  - experimental-forensics-report.md
+  - result.json
+
+code_modules:
   - scripts/run_skill.py
-  - scripts/exp_signal_audit/__init__.py
-  - scripts/exp_signal_audit/corpus_decoders.py
-  - scripts/exp_signal_audit/sampl_stats_engine.py
-  - scripts/exp_signal_audit/evidence_contract_gate.py
-  - scripts/exp_signal_audit/selftest_suite.py
+  - scripts/forensic_exp_kit/__init__.py
+  - scripts/forensic_exp_kit/format_ingestor.py
+  - scripts/forensic_exp_kit/curve_forensics.py
+  - scripts/forensic_exp_kit/sampl_inference.py
+  - scripts/forensic_exp_kit/contract_verifier.py
+  - scripts/forensic_exp_kit/diagnostics_runner.py
 
-example_bundle:
-  directory: examples/catalyst_kinetics_demo
+progressive_references:
+  - references/multimodal_decoding_and_schema_aliases.md
+  - references/anomaly_archetypes_and_sampl_rules.md
+  - references/six_element_traceability_and_epistemic_guard.md
+
+example_fixture:
+  directory: examples/membrane_permeation_demo
   files:
-    - examples/catalyst_kinetics_demo/case.json
-    - examples/catalyst_kinetics_demo/task.md
-    - examples/catalyst_kinetics_demo/kinetic_traces.csv
-    - examples/catalyst_kinetics_demo/paired_cv_splits.csv
-    - examples/catalyst_kinetics_demo/lab_notes.md
+    - examples/membrane_permeation_demo/case.json
+    - examples/membrane_permeation_demo/task.md
+    - examples/membrane_permeation_demo/permeation_flux_series.csv
+    - examples/membrane_permeation_demo/flux_predictor_cv5.csv
+    - examples/membrane_permeation_demo/membrane_rig_log.md

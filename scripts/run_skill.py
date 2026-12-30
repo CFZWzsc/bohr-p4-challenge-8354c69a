@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Thin CLI entrypoint for exp-anomaly-sampl-auditor (stdout strictly <= 2,048 bytes)."""
+"""Thin CLI entrypoint for exp-anomaly-forensics-studio (strict stdout <= 2,048 B, stderr = 0 B)."""
 from __future__ import annotations
 
 import argparse
@@ -15,58 +15,67 @@ _PKG_ROOT = _SCRIPT_DIR.parent
 if str(_SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(_SCRIPT_DIR))
 
-from exp_signal_audit import (  # noqa: E402
-    AdversarialSelfTestRunner,
-    prepare_audit_workspace,
-    run_oneshot_pipeline,
-    verify_audit_deliverables,
+from forensic_exp_kit import (  # noqa: E402
+    DiagnosticSuiteRunner,
+    execute_oneshot_audit,
+    prepare_forensic_workspace,
+    verify_deliverable_bundle,
 )
 
-STDOUT_CAP_BYTES = 2048
+STDOUT_LIMIT_BYTES = 2048
 
 
-def _emit_compact_json(payload: dict[str, Any]) -> None:
-    text = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
-    raw = text.encode("utf-8")
-    if len(raw) <= STDOUT_CAP_BYTES:
-        print(text)
+def _print_bounded_json(obj: dict[str, Any]) -> None:
+    line = json.dumps(obj, ensure_ascii=False, separators=(",", ":"))
+    if len(line.encode("utf-8")) <= STDOUT_LIMIT_BYTES:
+        print(line)
         return
-    # Trim auxiliary lists only if stdout would exceed 2 KB cap
-    slim = dict(payload)
-    for k in ("checks", "fail_reasons", "prerendered", "primary_data_sources", "output_contract_keys"):
-        if k in slim and isinstance(slim[k], list) and len(slim[k]) > 6:
-            slim[k] = slim[k][:6]
-    text2 = json.dumps(slim, ensure_ascii=False, separators=(",", ":"))
-    print(text2.encode("utf-8")[: STDOUT_CAP_BYTES - 16].decode("utf-8", errors="ignore"))
+    trimmed = dict(obj)
+    for k in ("checks", "fail_reasons", "prerendered", "primary_sources", "output_contract_keys"):
+        if k in trimmed and isinstance(trimmed[k], list) and len(trimmed[k]) > 6:
+            trimmed[k] = trimmed[k][:6]
+    line2 = json.dumps(trimmed, ensure_ascii=False, separators=(",", ":"))
+    if len(line2.encode("utf-8")) <= STDOUT_LIMIT_BYTES:
+        print(line2)
+        return
+    minimal = {
+        "ok": obj.get("ok", obj.get("all_pass")),
+        "mode": obj.get("mode", "cli"),
+        "case_id": obj.get("case_id", ""),
+        "status": obj.get("status", obj.get("input_state", "")),
+        "passed": obj.get("passed"),
+        "total": obj.get("total"),
+    }
+    print(json.dumps(minimal, ensure_ascii=False, separators=(",", ":")))
 
 
-def _build_parser() -> argparse.ArgumentParser:
+def _make_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(
         prog="run_skill.py",
-        description="exp-anomaly-sampl-auditor: multi-modal signal profiling, SAMPL 5-tuple engine & contract gate.",
+        description="exp-anomaly-forensics-studio: multimodal experimental interpretation, 6-archetype anomaly forensics, SAMPL 5-tuple inference & non-destructive contract gate.",
     )
-    ap.add_argument("--selftest", action="store_true", help="Run built-in adversarial self-test suite.")
+    ap.add_argument("--selftest", action="store_true", help="Run 12-case multimodal & adversarial self-test suite.")
     ap.add_argument("--input", type=Path, default=None, help="Input directory for direct oneshot execution.")
     ap.add_argument("--case", type=Path, default=None, help="Explicit case.json path for direct oneshot execution.")
-    ap.add_argument("--work", type=Path, default=None, help="Working directory for brief & extracted paper text.")
+    ap.add_argument("--work", type=Path, default=None, help="Working directory for audit_brief.md & source_extracts.md.")
     ap.add_argument("--output", type=Path, default=None, help="Output directory or result.json path.")
 
-    sub = ap.add_subparsers(dest="cmd")
+    sub = ap.add_subparsers(dest="stage")
 
-    for alias in ("profile", "prepare"):
-        sp = sub.add_parser(alias, help="Decode multi-modal inputs, compute curve/SAMPL metrics, and render brief.")
+    for alias in ("prepare", "profile", "ingest"):
+        sp = sub.add_parser(alias, help="Decode multimodal inputs, pre-render CSV/JSON companions, and build <=6.25 KB audit_brief.md.")
         sp.add_argument("--input", type=Path, required=True)
         sp.add_argument("--work", type=Path, required=True)
         sp.add_argument("--output", type=Path, default=None)
 
     for alias in ("verify", "audit"):
-        sv = sub.add_parser(alias, help="Non-destructively verify report & result.json against contract and SAMPL rules.")
+        sv = sub.add_parser(alias, help="Non-destructively validate report & result.json against contract, SAMPL, quote, and epistemic rules.")
         sv.add_argument("--input", type=Path, required=True)
         sv.add_argument("--work", type=Path, required=True)
         sv.add_argument("--output", type=Path, required=True)
         sv.add_argument("--autofix", action="store_true", help="Snap >=0.90 quotes & losslessly compact >21.5 KB result.json.")
 
-    so = sub.add_parser("oneshot", help="Run end-to-end profile, synthesize, and verify pipeline.")
+    so = sub.add_parser("oneshot", help="Run end-to-end deterministic ingest, analysis, synthesis, and verification.")
     so.add_argument("--input", type=Path, required=True)
     so.add_argument("--work", type=Path, default=None)
     so.add_argument("--output", type=Path, required=True)
@@ -74,49 +83,49 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    ap = _build_parser()
-    args = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
+    ap = _make_parser()
+    ns = ap.parse_args(list(sys.argv[1:] if argv is None else argv))
 
-    if args.selftest:
-        report = AdversarialSelfTestRunner(_PKG_ROOT).run_all()
-        _emit_compact_json(report)
-        return 0 if report["all_pass"] else 1
+    if ns.selftest:
+        rep = DiagnosticSuiteRunner(_PKG_ROOT).run_all()
+        _print_bounded_json(rep)
+        return 0 if rep["all_pass"] else 1
 
-    match args.cmd:
-        case "profile" | "prepare":
-            summary = prepare_audit_workspace(args.input, args.work, args.output)
-            _emit_compact_json(summary)
+    match ns.stage:
+        case "prepare" | "profile" | "ingest":
+            summary = prepare_forensic_workspace(ns.input, ns.work, ns.output)
+            _print_bounded_json(summary)
             return 0
         case "verify" | "audit":
-            outcome, _ = verify_audit_deliverables(args.input, args.work, args.output, autofix=bool(args.autofix))
-            payload = outcome.to_summary_dict()
+            outcome, _ = verify_deliverable_bundle(ns.input, ns.work, ns.output, autofix=bool(ns.autofix))
+            payload = outcome.to_compact_dict()
             payload["mode"] = "verify"
-            _emit_compact_json(payload)
+            _print_bounded_json(payload)
             return 0
         case "oneshot":
-            wdir = args.work if args.work is not None else (args.output.parent / "work")
-            outcome, _ = run_oneshot_pipeline(args.input, wdir, args.output)
-            payload = outcome.to_summary_dict()
+            wdir = ns.work if ns.work is not None else (ns.output.parent / "work")
+            outcome, _ = execute_oneshot_audit(ns.input, wdir, ns.output)
+            payload = outcome.to_compact_dict()
             payload["mode"] = "oneshot"
-            _emit_compact_json(payload)
+            _print_bounded_json(payload)
             return 0
         case _:
             pass
 
-    if args.case is not None and args.output is not None:
-        wdir = args.work if args.work is not None else (args.output.parent / "work")
-        outcome, _ = run_oneshot_pipeline(args.case.parent, wdir, args.output, explicit_case_file=args.case)
-        payload = outcome.to_summary_dict()
+    if ns.case is not None and ns.output is not None:
+        wdir = ns.work if ns.work is not None else (ns.output.parent / "work")
+        outcome, _ = execute_oneshot_audit(ns.case.parent, wdir, ns.output, explicit_case=ns.case)
+        payload = outcome.to_compact_dict()
         payload["mode"] = "case_oneshot"
-        _emit_compact_json(payload)
+        _print_bounded_json(payload)
         return 0
 
-    if args.input is not None and args.output is not None:
-        wdir = args.work if args.work is not None else (args.output.parent / "work")
-        outcome, _ = run_oneshot_pipeline(args.input, wdir, args.output)
-        payload = outcome.to_summary_dict()
+    if ns.input is not None and ns.output is not None:
+        wdir = ns.work if ns.work is not None else (ns.output.parent / "work")
+        outcome, _ = execute_oneshot_audit(ns.input, wdir, ns.output)
+        payload = outcome.to_compact_dict()
         payload["mode"] = "oneshot"
-        _emit_compact_json(payload)
+        _print_bounded_json(payload)
         return 0
 
     ap.print_help()

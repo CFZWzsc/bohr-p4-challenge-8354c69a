@@ -1,6 +1,0 @@
-split_id,Mechanistic_ODE_Ridge_RMSE,Gradient_Boost_Kinetic_RMSE,Mechanistic_ODE_Ridge_R2,Gradient_Boost_Kinetic_R2
-split_1,0.0412,0.0568,0.964,0.931
-split_2,0.0389,0.0521,0.971,0.942
-split_3,0.0445,0.0619,0.958,0.922
-split_4,0.0374,0.0498,0.974,0.947
-split_5,0.0428,0.0584,0.961,0.928

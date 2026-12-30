@@ -1,22 +1,37 @@
-# 实验信号审计与 SAMPL 异常归因工具（exp-anomaly-sampl-auditor）
+# ExpAnomalyForensicsStudio — 全模态实验结果解释与异常取证交付说明
 
 ## 好任务
 
-真实科研场景下，实验产出的原始数据形态高度异构：可能包含数百条力学或动力学时间序列曲线（如 MATLAB `.mat` 矩阵）、十几张工作表并存且混杂封面/备注/字典页的 `.xlsx` 分析台账、多折交叉验证双算法对比表，以及承载实验细节与误差说明的 PDF 论文原文。研究人员真正关心的并非机械复述数字，而是要得出可复算、可回查、不越界的系统解释：数据呈现何种趋势与拐点，异常读数精确落在哪个样本/批次/通道/折次上，不同候选原因各自的支撑与反证几何，第二人应怎样落地复核，以及下一轮实验如何补齐证据短板。
+科研实验完成后，研究者拿到的往往不是规整的单一表格，而是多种异构原始证据的集合：包含近两百条力学或过程轨迹的 MATLAB `.mat` 与配套 `.m` 预处理脚本、前置多张稀疏封面/图例/方法说明页的 12 工作表 `.xlsx` 药物分析台账、跨 5 折共享重叠训练集的配对计算对比表，以及承载仪器上限、验收阈值与方法约束的原论文 PDF。真实复盘中反复出现五类痛点：
 
-现实工作流中常见的三类顽疾严重拉低结论可信度：一是统计报告缺失前提检验、效应量与多重校正，习惯用裸 `NS` 或 `p < 0.05` 搪塞；二是把工作簿里行数极少的说明页误当成主数据缺失，导致本可完整交付的案例被误标为降级状态；三是输出结构臃肿超预算或脱离原始文件臆造机理与复测数值。本工具面向上述高频痛点，构建从多模态解析、确定性统计建模到非破坏性契约校验的完整科研解释流水线。
+1. **异常指纹混淆**：将传感器硬限幅平顶饱和、质量/面积录入错致的全局比例缩放与单点瞬时气泡/毛刺笼统标为“离群点”，导致排查方向失焦；
+2. **多表误降级与解析脆弱**：因工作簿前几张说明页行数不足而把整份正常任务错误降级为 `partial`，或因缺少可选科学库、遇到无表头双列曲线、`.m` 脚本及非标准实体列名（如 `cell_id`/`coupon_id`）而漏解轨迹；
+3. **统计不规范与伪重复**：报告裸 `NS` 或 `p < 0.05` 而缺失前提检验、效应量、95% CI 与多重校正，或将重叠交叉验证折误当独立物理重复宣称显著性；
+4. **实证越界**：在离线分析中臆造未执行的湿实验复测结果、静默强行合并冲突单位（如 `mg/mL` 对 `ug/mL`、`LMH` 对 `mL/min`）或武断宣称单一因果定论；
+5. **契约丢失与体积超限**：把数百条原始序列塞入结构化 JSON 引发字节超标、截断或漏填动态 `output_contract` 嵌套键。
+
+本作品围绕上述高频痛点，交付一套可复算、可回溯原始坐标与阈值、严守三态实证边界的全模态科研取证工作流。
 
 ## 好作品
 
-本作品采用面向对象与规则表驱动的五模块分层架构（`scripts/exp_signal_audit/` + 精简命令行 `scripts/run_skill.py`），在无外部依赖环境下亦具备全套标准库回退能力：
+`ExpAnomalyForensicsStudio` 采用清洁室五模块分层架构（`scripts/forensic_exp_kit/` + 精简 CLI `scripts/run_skill.py`）与三份按需渐进参考手册（`references/`），支持 `prepare`/`profile`/`ingest`、`verify`/`audit`、`oneshot`、`--input/--output`、`--case/--output` 与 `--selftest` 全入口，所有可选三方库均以 `try ... except ImportError:` 严格隔离并提供纯标准库回退：
 
-1. **多模态解码层（`corpus_decoders.py`）**：统一注册 `.mat`、`.xlsx`、`.csv/.tsv`、`.pdf` 及文本/JSON 解码器。所有可选科学计算库（`scipy`、`h5py`、`openpyxl`、`fitz`、`pypdf`、`pdfplumber`、`numpy`、`pandas`）均以显式 `try...except ImportError` 隔离；提供纯 Python MAT v5 结构体解析器与基于 ZIP/XML 的 `.xlsx` 工作表分类器（精准区分 `PRIMARY_NUMERIC` 主数值表与 `METADATA_SPARSE` 说明页，杜绝辅助页触发误降级），并将 PDF 原文整洁转存至 `/app/work/source_papers_text.md`。
-2. **SAMPL 统计与异常定位引擎（`sampl_stats_engine.py`）**：针对全量曲线计算峰值、初始斜率、拐点、平台期、梯形 AUC 与传感器饱和标志；联合 Iglewicz-Hoaglin 修正 Z 分数（MAD）与 Tukey IQR 栅栏精确定位异常实体；完整实现 EQUATOR SAMPL 五元组——Shapiro-Wilk/偏度峰度正态前提、Levene/Brown-Forsythe 方差齐性、参数（Welch/配对 t）与非参数（Mann-Whitney/Wilcoxon 精确小样本枚举）自动分流、精确自由度与双侧 p 值、Cohen's d / Hedges' g / d_z 及 95% 置信区间、BH-FDR 与 Holm 多重比较校正。
-3. **非破坏性契约与证据门禁（`evidence_contract_gate.py`）**：不覆盖分析主体，逐项验证 `output_contract` 全部根键与嵌套键、五大实证板块齐备度、SAMPL 报告违规项（拦截裸 `NS` 与笼统 `p < 0.05`）、原文逐字引文匹配、`reported`/`not_reported`/`not_done` 三态边界及诚实状态规则；内置三级无损压紧器，在绝不删减引文、坐标、证据、结论与契约键的前提下将 `result.json` 严格控制在 `21,500 B` 以内。
-4. **对抗自测与独立示例（`selftest_suite.py` + `examples/catalyst_kinetics_demo/`）**：以全新的光催化反应动力学曲线与 5 折速率预测基准作为独立演示案例，覆盖常规多模态数据、缺失路径、空契约、稀疏元数据多表工作簿、超大 30 KB 载荷无损压紧及 SAMPL 违规拦截等全场景自检。
+1. **多模态解码与别名归一（`format_ingestor.py`）**：
+   - 统一解码 `.mat`（`h5py` v7.3 / `scipy` struct+cell+2D / 纯 Python Level-5 压缩与未压缩矩阵解析）、`.m`/`.log`/`.md`/`.txt`（含无表头双列曲线识别与硬件量程上限线索提取）、多表 `.xlsx`（`openpyxl` + 纯标准库 `zipfile`/XML 解析及 `primary_numeric` 与 `metadata_or_legend` 角色分离）、宽/长/行式 `.csv/.tsv`、`.pdf`（`fitz`/`pdfplumber`/`pypdf`/纯标准库流提取）与 `case.json` 内嵌读数/折分，并自动隔离 `judge`/`rubric` 评审辅助文件；
+   - 全量覆盖 `cell_id`/`coupon_id`/`trace_id`/`specimen_id` 等实体别名与 `split_id`/`fold_id` 折次别名，自动识别跨源单位冲突并汇总全部文档文本至 `/app/work/source_extracts.md`。
+2. **六类异常指纹与灵敏度引擎（`curve_forensics.py`）**：
+   - 提取每条轨迹的首段割线斜率、初段 OLS 斜率、全段 OLS `R²`、拐点、末端平台、AUC、任意位置连续平顶饱和及曲内邻域瞬时尖峰，精确区分 `ceiling_saturation_clipping`、`global_scaling_shift`、`narrow_localized_spike`、`low_amplitude_dropout`、`tabular_cell_outlier` 与 `paired_split_divergence` 六类几何指纹，并内置 `MAD == 0` 零离散安全回退；
+   - 自动计算多轨迹群体含/去异常均值偏移与 `CV%` 塌缩倍数、非轨迹表格的标曲 OLS 与留一法 `R²_LOO` 诊断、批次富集统计及按证据强度排序的竞争原因假说。
+3. **EQUATOR SAMPL 五元组统计引擎（`sampl_inference.py`）**：
+   - 纯 Python 精确实现不完全 Beta（Student-t、F、95% 临界值）、小样本精确 `2^m` Wilcoxon 符号秩与 Mann-Whitney U 检验，自动完成正态性与 Brown-Forsythe 方差齐性前提分流、精确双侧 `p` 值、标准化效应量（`Cohen's d_z`/`Hedges' g_z`/`Hedges' g`/`rank_biserial_r`）+ 95% CI、BH-FDR 与 Holm 多重校正，并在配对折分对比中强制输出重叠训练集反伪重复警示。
+4. **非破坏性契约审计与 21.5 KB 无损预算门禁（`contract_verifier.py`）**：
+   - 预渲染 `curve_metrics_catalog.csv`、`localized_anomalies_table.csv`、`multimodal_stats_inventory.json` 并自动镜像契约声明路径；生成 `<= 6,250 B` 单次通读简报 `/app/work/audit_brief.md`；
+   - `verify --autofix` 绝不覆盖分析结论，完整校验动态 `output_contract`（兼容 JSON Schema `properties`/`required`、嵌套字典与 `type: path`）、五段判读、SAMPL 规范、原文逐字引文（`>= 0.90` 贴合 + 可解码 PDF 必含引文）、否定感知反编造护栏、反稀疏页误降 `partial` 护栏，并以六级无损压紧确保 `result.json <= 21,500 B`。
+5. **12 场景对抗自检与全新演示案例（`diagnostics_runner.py` + `examples/membrane_permeation_demo/`）**：
+   - 独立构建 12 片纳滤膜通量曲线（注入尖峰、全局缩放与 180 LMH 流量计限幅三类指纹）+ 5 折预测配对表 + 台架日志演示案例，配套 12 项覆盖 197 曲线 `.mat`+`.m`、12-sheet `.xlsx`（含标曲 LOO `R²` 与 `mg/mL` 对 `ug/mL` 冲突）、5-split+评审隔离、PDF 引文贴合、`MAD == 0`、250×80 宽表 30 KB 压紧、损坏输入、零异常诚实 `[]`、JSON Schema 陷阱、SAMPL/反编造陷阱与三态优雅退出的全自动自测。
 
 ## 好效果
 
-- **统计严谨度与可复核性显著增强**：每个对比结论均自动附带样本量、前提检验、精确统计量、精确自由度、精确双侧 p 值、标准化效应量 + 95% CI 以及 BH-FDR / Holm 校正值，每条异常读数均绑定原始文件、行/曲线/折次坐标与量化阈值，第三方可按记录直接复算。
-- **工程鲁棒性与三态兼容表现稳定**：在正常、缺失输入、空输入三态测试以及离线对抗自检套件中全部通过，命令行标准输出严格维持在 `<= 2 KB` 紧凑 JSON 摘要，零字节码残留、零未受保护可选依赖、零宿主路径泄露。
-- **诚实边界与预算可控**：多表工作簿中夹杂说明页时稳定保持完整判读状态而不误降级；源数据存在单位、方法或阈值歧义时显式留档并标注 `not_reported` / `not_done`，杜绝编造未开展的湿实验读数；超预算载荷通过无损压缩自动落回 `<= 21,500 B` 安全区。
+- **全模态取证精度与覆盖无损**：12/12 离线对抗自检全部通过，在独立纳滤膜案例、流变蠕变案例与锂电循环退化案例上均完整识别全部轨迹、精准区分三类几何异常指纹、计算含/去异常 CV 塌缩并自动保留单位歧义与重叠 CV 非独立性提示。
+- **工程健壮性与严格合规**：单包静态校验零错误零告警、三态冒烟测试（正常/缺失/空输入）3/3 通过、全部 Python 模块 `pyflakes` 零语法/未定义错误、CLI 标准输出严格 `<= 2,048 B` 且零标准错误、`result.json` 在 250×80 压力与 30 KB 冗余注入下无损稳定压控于 `<= 21,500 B` 内且契约键与引文零丢失。
+- **严守实证与伦理边界**：所有未开展的复测统一标为 `not_done`、未披露参数标为 `not_reported`，不凭领域标签补造数据，不将相关性包装为单一因果定论，确保第二位研究者可直接依据文件与坐标独立复算。

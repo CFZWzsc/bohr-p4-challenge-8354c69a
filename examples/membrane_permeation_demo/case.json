@@ -1,0 +1,36 @@
+{
+  "case_id": "demo-membrane-permeation-forensics-01",
+  "title": "Illustrative Nanofiltration Membrane Permeation Flux & 5-Split Predictor Anomaly Audit",
+  "input_files": [
+    {"path": "task.md", "role": "task_brief"},
+    {"path": "permeation_flux_series.csv", "role": "experimental_trajectories"},
+    {"path": "flux_predictor_cv5.csv", "role": "paired_cv_benchmark"},
+    {"path": "membrane_rig_log.md", "role": "rig_calibration_and_notes"}
+  ],
+  "thresholds": {
+    "outlier_z": 3.5
+  },
+  "output_contract": {
+    "case_id": "string",
+    "status": "string",
+    "executive_summary": "string",
+    "trend_analysis": {
+      "overall_direction": "string",
+      "baseline_method": "string",
+      "plateau_and_inflection": "string"
+    },
+    "localized_anomalies": "list",
+    "ranked_causes": "list",
+    "verification_checklist": "list",
+    "followup_experiment_plan": "list",
+    "sampl_statistics": "list",
+    "epistemic_boundaries": {
+      "ambiguities_retained": "list",
+      "not_reported_items": "list",
+      "not_done_items": "list"
+    },
+    "evidence": "list",
+    "interpretation_report": {"type": "path", "value": "experimental-forensics-report.md"},
+    "curve_catalog": {"type": "path", "value": "curve_metrics_catalog.csv"}
+  }
+}
