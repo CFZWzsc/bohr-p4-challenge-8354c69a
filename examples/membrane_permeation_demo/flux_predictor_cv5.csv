@@ -1,6 +1,0 @@
-fold_id,Physics_Fouling_Ridge_RMSE,ExtraTrees_Flux_RMSE,Physics_Fouling_Ridge_R2,ExtraTrees_Flux_R2
-fold_1,1.42,1.89,0.954,0.918
-fold_2,1.38,1.82,0.959,0.925
-fold_3,1.49,1.97,0.948,0.909
-fold_4,1.35,1.79,0.961,0.929
-fold_5,1.44,1.93,0.952,0.914

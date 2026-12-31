@@ -1,0 +1,31 @@
+{
+  "case_id": "demo-catalysis-kinetic-audit-01",
+  "title": "Catalytic Conversion Kinetics & Paired CV Anomaly Audit (Synthetic Demo)",
+  "input_files": [
+    {"path": "task.md", "role": "task_brief"},
+    {"path": "reactor_yield_traces.csv", "role": "experimental_traces"},
+    {"path": "cv_benchmark_splits.csv", "role": "paired_benchmark"},
+    {"path": "bench_calibration_log.md", "role": "calibration_log"}
+  ],
+  "thresholds": {
+    "outlier_z": 3.5,
+    "flat_top_points": 3
+  },
+  "output_contract": {
+    "case_id": "string",
+    "status": "string",
+    "summary": "string",
+    "trend_analysis": {
+      "overall_direction": "string",
+      "baseline_method": "string"
+    },
+    "anomalies": "list",
+    "cause_hypotheses": "list",
+    "verification_steps": "list",
+    "followup_experiments": "list",
+    "evidence": "list",
+    "interpretation_report": {"type": "path", "value": "analysis-interpretation-report.md"},
+    "trace_metrics": {"type": "path", "value": "trace-metrics-summary.csv"},
+    "signal_catalog": {"type": "path", "value": "signal-metrics-catalog.csv"}
+  }
+}

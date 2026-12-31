@@ -1,0 +1,6 @@
+split_id,lasso_mae,gpr_mae,notes
+fold_1,2.41,1.62,Standard batch split
+fold_2,2.35,1.58,Standard batch split
+fold_3,2.48,1.69,Standard batch split
+fold_4,2.39,1.60,Standard batch split
+fold_5,3.12,1.81,Includes saturated trace R2_B04

@@ -1,77 +1,27 @@
-manifest_version: "2.1"
-
-skill:
-  name: exp-anomaly-forensics-studio
-  version: "2.0.0"
-  domain: experimental-interpretation-and-anomaly-forensics
-  license: ISC
-  entrypoint: SKILL.md
-  cli_entrypoint: scripts/run_skill.py
-
-runtime_profile:
-  python_min: "3.10"
-  network_access: offline_only
-  bytecode_generation: disabled
-  optional_libraries:
-    - name: numpy
-      role: "Fast numeric array ingestion for MATLAB matrices and struct/cell arrays"
-      fallback: "Pure-Python numeric iteration"
-    - name: scipy
-      role: "MATLAB .mat v5 decoding and exact statistical tests"
-      fallback: "Pure-Python MAT v5 binary parser + exact incomplete-beta t/F/Wilcoxon/Mann-Whitney engine"
-    - name: h5py
-      role: "MATLAB v7.3 HDF5 matrix ingestion"
-      fallback: "MAT v5 binary parser and graceful metadata notice"
-    - name: openpyxl
-      role: "Multi-sheet Excel (.xlsx/.xlsm) decoding"
-      fallback: "Pure-Python zipfile + ElementTree OpenXML sheet reader"
-    - name: PyMuPDF
-      role: "Primary PDF manuscript text extraction with stderr suppression"
-      fallback: "pdfplumber -> pypdf -> pure-Python PDF text stream extractor"
-    - name: pdfplumber
-      role: "Secondary PDF text extractor"
-      fallback: "pypdf -> pure-Python PDF text stream extractor"
-    - name: pypdf
-      role: "Tertiary PDF text extractor"
-      fallback: "Pure-Python PDF text stream extractor"
-
-workspace_contract:
-  input_dir: /input
-  case_file: /input/case.json
-  work_dir: /app/work
-  brief_file: /app/work/audit_brief.md
-  extracts_file: /app/work/source_extracts.md
-  output_dir: /app/output
-  result_json: /app/output/result.json
-  result_json_budget_bytes: 21500
-  brief_budget_bytes: 6400
-
-companion_artifacts:
-  - curve_metrics_catalog.csv
-  - localized_anomalies_table.csv
-  - multimodal_stats_inventory.json
-  - experimental-forensics-report.md
-  - result.json
-
-code_modules:
-  - scripts/run_skill.py
-  - scripts/forensic_exp_kit/__init__.py
-  - scripts/forensic_exp_kit/format_ingestor.py
-  - scripts/forensic_exp_kit/curve_forensics.py
-  - scripts/forensic_exp_kit/sampl_inference.py
-  - scripts/forensic_exp_kit/contract_verifier.py
-  - scripts/forensic_exp_kit/diagnostics_runner.py
-
-progressive_references:
-  - references/multimodal_decoding_and_schema_aliases.md
-  - references/anomaly_archetypes_and_sampl_rules.md
-  - references/six_element_traceability_and_epistemic_guard.md
-
-example_fixture:
-  directory: examples/membrane_permeation_demo
-  files:
-    - examples/membrane_permeation_demo/case.json
-    - examples/membrane_permeation_demo/task.md
-    - examples/membrane_permeation_demo/permeation_flux_series.csv
-    - examples/membrane_permeation_demo/flux_predictor_cv5.csv
-    - examples/membrane_permeation_demo/membrane_rig_log.md
+schema_version: 1
+skill_id: lab-trace-audit-w3
+runtime: python3
+entrypoint: scripts/run_skill.py
+dependencies:
+  required:
+    - python>=3.10
+  optional_with_pure_python_fallback:
+    - numpy
+    - scipy
+    - openpyxl
+    - h5py
+    - pymupdf
+    - pypdf
+deliverables:
+  primary_json: /app/output/result.json
+  primary_json_max_bytes: 18500
+  brief_md: /app/work/brief.md
+  brief_md_max_bytes: 4500
+  overlay_json: /app/work/agent_overlay.json
+  overlay_json_max_bytes: 2500
+  companions:
+    - analysis-interpretation-report.md
+    - trace-metrics-summary.csv
+    - detected-anomalies-table.csv
+    - workbook-and-splits-inventory.json
+network_access: false
